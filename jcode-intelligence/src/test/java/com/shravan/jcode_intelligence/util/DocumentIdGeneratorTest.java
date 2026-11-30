@@ -129,4 +129,269 @@ class DocumentIdGeneratorTest {
 
         assertEquals(winId, unixId, "Normalized Windows and Unix paths must yield identical IDs");
     }
+
+    @Test
+    @DisplayName("Two classes in the same file with identical oversized method signatures and corresponding fragment indices get distinct IDs")
+    void testTwoClassesInSameFileWithIdenticalSignaturesAndFragmentIndices() {
+        String repo = "test-repo";
+        String filePath = "src/main/java/com/example/MultiClassSource.java";
+        String signature = "public void execute(String payload)";
+
+        // Class A fragment 0
+        com.shravan.jcode_intelligence.model.CodeChunk classAFrag0 = new com.shravan.jcode_intelligence.model.CodeChunk();
+        classAFrag0.setRepositoryId(repo);
+        classAFrag0.setFilePath(filePath);
+        classAFrag0.setParentChunkId("com.example.ClassA::CLASS");
+        classAFrag0.setId("com.example.ClassA::CLASS::METHOD_FRAGMENT::execute#fragment0");
+        classAFrag0.setMethodName("execute");
+        classAFrag0.setSignature(signature);
+        classAFrag0.setStartLine(10);
+        classAFrag0.setEndLine(25);
+        classAFrag0.setFragmentIndex(0);
+        classAFrag0.setContent("// Fragment 0 of ClassA.execute");
+
+        // Class B fragment 0
+        com.shravan.jcode_intelligence.model.CodeChunk classBFrag0 = new com.shravan.jcode_intelligence.model.CodeChunk();
+        classBFrag0.setRepositoryId(repo);
+        classBFrag0.setFilePath(filePath);
+        classBFrag0.setParentChunkId("com.example.ClassB::CLASS");
+        classBFrag0.setId("com.example.ClassB::CLASS::METHOD_FRAGMENT::execute#fragment0");
+        classBFrag0.setMethodName("execute");
+        classBFrag0.setSignature(signature);
+        classBFrag0.setStartLine(40);
+        classBFrag0.setEndLine(55);
+        classBFrag0.setFragmentIndex(0);
+        classBFrag0.setContent("// Fragment 0 of ClassB.execute");
+
+        String idA0 = DocumentIdGenerator.generateDeterministicId(classAFrag0);
+        String idB0 = DocumentIdGenerator.generateDeterministicId(classBFrag0);
+
+        assertNotEquals(idA0, idB0, "Corresponding fragments of identical methods in different classes of the same file must have distinct IDs");
+
+        // Class A fragment 1 and Class B fragment 1
+        com.shravan.jcode_intelligence.model.CodeChunk classAFrag1 = new com.shravan.jcode_intelligence.model.CodeChunk();
+        classAFrag1.setRepositoryId(repo);
+        classAFrag1.setFilePath(filePath);
+        classAFrag1.setParentChunkId("com.example.ClassA::CLASS");
+        classAFrag1.setId("com.example.ClassA::CLASS::METHOD_FRAGMENT::execute#fragment1");
+        classAFrag1.setMethodName("execute");
+        classAFrag1.setSignature(signature);
+        classAFrag1.setStartLine(26);
+        classAFrag1.setEndLine(35);
+        classAFrag1.setFragmentIndex(1);
+
+        com.shravan.jcode_intelligence.model.CodeChunk classBFrag1 = new com.shravan.jcode_intelligence.model.CodeChunk();
+        classBFrag1.setRepositoryId(repo);
+        classBFrag1.setFilePath(filePath);
+        classBFrag1.setParentChunkId("com.example.ClassB::CLASS");
+        classBFrag1.setId("com.example.ClassB::CLASS::METHOD_FRAGMENT::execute#fragment1");
+        classBFrag1.setMethodName("execute");
+        classBFrag1.setSignature(signature);
+        classBFrag1.setStartLine(56);
+        classBFrag1.setEndLine(65);
+        classBFrag1.setFragmentIndex(1);
+
+        String idA1 = DocumentIdGenerator.generateDeterministicId(classAFrag1);
+        String idB1 = DocumentIdGenerator.generateDeterministicId(classBFrag1);
+
+        assertNotEquals(idA1, idB1, "Fragment 1 of identical methods in different classes of the same file must have distinct IDs");
+        assertNotEquals(idA0, idA1, "Fragment 0 and fragment 1 of same class must have distinct IDs");
+        assertNotEquals(idB0, idB1, "Fragment 0 and fragment 1 of same class must have distinct IDs");
+
+        // Verify that even if explicit chunkId is null, distinct parent chunk IDs disambiguate same-signature fragments
+        com.shravan.jcode_intelligence.model.CodeChunk chunkAWithParentOnly = new com.shravan.jcode_intelligence.model.CodeChunk();
+        chunkAWithParentOnly.setRepositoryId(repo);
+        chunkAWithParentOnly.setFilePath(filePath);
+        chunkAWithParentOnly.setParentChunkId("com.example.ClassA::CLASS");
+        chunkAWithParentOnly.setMethodName("execute");
+        chunkAWithParentOnly.setSignature(signature);
+        chunkAWithParentOnly.setFragmentIndex(0);
+
+        com.shravan.jcode_intelligence.model.CodeChunk chunkBWithParentOnly = new com.shravan.jcode_intelligence.model.CodeChunk();
+        chunkBWithParentOnly.setRepositoryId(repo);
+        chunkBWithParentOnly.setFilePath(filePath);
+        chunkBWithParentOnly.setParentChunkId("com.example.ClassB::CLASS");
+        chunkBWithParentOnly.setMethodName("execute");
+        chunkBWithParentOnly.setSignature(signature);
+        chunkBWithParentOnly.setFragmentIndex(0);
+
+        String idAWithParent = DocumentIdGenerator.generateDeterministicId(chunkAWithParentOnly);
+        String idBWithParent = DocumentIdGenerator.generateDeterministicId(chunkBWithParentOnly);
+        assertNotEquals(idAWithParent, idBWithParent,
+                "Parent chunk IDs must distinguish same-signature fragments in different classes of the same file");
+
+        // Verify line shift invariance for signed chunks: shifting lines must not re-key signed chunks
+        com.shravan.jcode_intelligence.model.CodeChunk shiftedA = new com.shravan.jcode_intelligence.model.CodeChunk();
+        shiftedA.setRepositoryId(repo);
+        shiftedA.setFilePath(filePath);
+        shiftedA.setParentChunkId("com.example.ClassA::CLASS");
+        shiftedA.setId(classAFrag0.getId());
+        shiftedA.setMethodName("execute");
+        shiftedA.setSignature(signature);
+        shiftedA.setStartLine(classAFrag0.getStartLine() + 10);
+        shiftedA.setEndLine(classAFrag0.getEndLine() + 10);
+        shiftedA.setFragmentIndex(0);
+        assertEquals(idA0, DocumentIdGenerator.generateDeterministicId(shiftedA),
+                "Signed chunk IDs must remain invariant to line shifts to prevent re-keying when lines shift above");
+
+        // Unsigned chunks without chunkId rely on line numbers
+        String unsigned1 = DocumentIdGenerator.generateDeterministicId(repo, filePath, null, null, 10, 25, null, "content");
+        String unsigned2 = DocumentIdGenerator.generateDeterministicId(repo, filePath, null, null, 30, 45, null, "content");
+        assertNotEquals(unsigned1, unsigned2, "Unsigned chunks without chunkId must include line range in seed");
+    }
+
+    @Test
+    @DisplayName("Temporary checkout root invariance: different checkout directories yield identical deterministic UUIDs")
+    void testTemporaryCheckoutRootInvariance() {
+        String repo = "test-repo";
+        String chunkId = "com.example.Service::METHOD::execute";
+        String signature = "public void execute()";
+
+        String id1 = DocumentIdGenerator.generateDeterministicId(
+                repo, "/tmp/astra-repo-12345/src/main/java/com/example/Service.java", chunkId, signature, 10, 20, null, "content"
+        );
+        String id2 = DocumentIdGenerator.generateDeterministicId(
+                repo, "C:\\Users\\runner\\AppData\\Local\\Temp\\astra-repo-67890\\src\\main\\java\\com\\example\\Service.java", chunkId, signature, 10, 20, null, "content"
+        );
+        String id3 = DocumentIdGenerator.generateDeterministicId(
+                repo, "src/main/java/com/example/Service.java", chunkId, signature, 10, 20, null, "content"
+        );
+
+        assertEquals(id1, id2, "Temporary checkout root prefixes must not change deterministic UUIDs");
+        assertEquals(id1, id3, "Normalized relative path and temp-prefixed paths must produce identical UUIDs");
+    }
+
+    @Test
+    @DisplayName("Submodule paths across temporary checkout roots preserve module while yielding identical UUIDs")
+    void testSubmodulePathCheckoutInvariance() {
+        String repo = "test-repo";
+        String chunkId = "com.example.Service::METHOD::execute";
+        String signature = "public void execute()";
+
+        String id1 = DocumentIdGenerator.generateDeterministicId(
+                repo, "/tmp/checkout-1/jcode-intelligence/src/main/java/com/example/Service.java", chunkId, signature, 10, 20, null, "content"
+        );
+        String id2 = DocumentIdGenerator.generateDeterministicId(
+                repo, "AppData/Local/Temp/junit-123/jcode-intelligence/src/main/java/com/example/Service.java", chunkId, signature, 10, 20, null, "content"
+        );
+        String id3 = DocumentIdGenerator.generateDeterministicId(
+                repo, "jcode-intelligence/src/main/java/com/example/Service.java", chunkId, signature, 10, 20, null, "content"
+        );
+
+        assertEquals(id1, id2, "Submodule paths across different temp checkouts must yield identical UUIDs");
+        assertEquals(id1, id3, "Submodule path without temp prefix must match temp-prefixed path");
+    }
+
+    @Test
+    @DisplayName("Module and source set distinctions produce different deterministic UUIDs")
+    void testModuleAndSourceSetDistinctions() {
+        String repo = "test-repo";
+        String chunkId = "com.example.Service::METHOD::execute";
+        String signature = "public void execute()";
+
+        String idMain = DocumentIdGenerator.generateDeterministicId(
+                repo, "src/main/java/com/example/Service.java", chunkId, signature, 10, 20, null, "content"
+        );
+        String idTest = DocumentIdGenerator.generateDeterministicId(
+                repo, "src/test/java/com/example/Service.java", chunkId, signature, 10, 20, null, "content"
+        );
+        String idModA = DocumentIdGenerator.generateDeterministicId(
+                repo, "module-a/src/main/java/com/example/Service.java", chunkId, signature, 10, 20, null, "content"
+        );
+        String idModB = DocumentIdGenerator.generateDeterministicId(
+                repo, "module-b/src/main/java/com/example/Service.java", chunkId, signature, 10, 20, null, "content"
+        );
+
+        assertNotEquals(idMain, idTest, "main and test source sets must produce distinct UUIDs");
+        assertNotEquals(idModA, idModB, "Different modules must produce distinct UUIDs");
+    }
+
+    @Test
+    @DisplayName("Legitimate repository directories 'temp', nested 'temp', and 'repo-*' modules are preserved during normalization")
+    void testLegitimateRepositoryDirectoriesPreserved() {
+        assertEquals("temp/src/main/java/A.java", DocumentIdGenerator.normalizeFilePath("temp/src/main/java/A.java"));
+        assertEquals("src/main/java/A.java", DocumentIdGenerator.normalizeFilePath("src/main/java/A.java"));
+        assertEquals("src/main/java/com/x/temp/A.java", DocumentIdGenerator.normalizeFilePath("src/main/java/com/x/temp/A.java"));
+        assertEquals("repo-core/src/main/java/A.java", DocumentIdGenerator.normalizeFilePath("repo-core/src/main/java/A.java"));
+
+        // Windows path variants
+        assertEquals("temp/src/main/java/A.java", DocumentIdGenerator.normalizeFilePath("temp\\src\\main\\java\\A.java"));
+        assertEquals("src/main/java/com/x/temp/A.java", DocumentIdGenerator.normalizeFilePath("src\\main\\java\\com\\x\\temp\\A.java"));
+        assertEquals("repo-core/src/main/java/A.java", DocumentIdGenerator.normalizeFilePath("repo-core\\src\\main\\java\\A.java"));
+    }
+
+    @Test
+    @DisplayName("Distinct deterministic IDs for legitimate repository directories 'temp', nested 'temp', and 'repo-*' modules")
+    void testDistinctDeterministicIdsForLegitimateDirectories() {
+        String repo = "my-repo";
+        String chunkId = "com.example.A::METHOD::run";
+        String signature = "public void run()";
+        int startLine = 10;
+        int endLine = 20;
+        String content = "public void run() { System.out.println(\"hello\"); }";
+
+        String idSrc = DocumentIdGenerator.generateDeterministicId(
+                repo, "src/main/java/A.java", chunkId, signature, startLine, endLine, null, content
+        );
+        String idTemp = DocumentIdGenerator.generateDeterministicId(
+                repo, "temp/src/main/java/A.java", chunkId, signature, startLine, endLine, null, content
+        );
+        String idNestedTemp = DocumentIdGenerator.generateDeterministicId(
+                repo, "src/main/java/com/x/temp/A.java", chunkId, signature, startLine, endLine, null, content
+        );
+        String idRepoCore = DocumentIdGenerator.generateDeterministicId(
+                repo, "repo-core/src/main/java/A.java", chunkId, signature, startLine, endLine, null, content
+        );
+
+        assertNotEquals(idTemp, idSrc, "temp/src/main/java/A.java and src/main/java/A.java must produce distinct storage IDs");
+        assertNotEquals(idRepoCore, idSrc, "repo-core/src/main/java/A.java and src/main/java/A.java must produce distinct storage IDs");
+        assertNotEquals(idNestedTemp, idSrc, "src/main/java/com/x/temp/A.java and src/main/java/A.java must produce distinct storage IDs");
+        assertNotEquals(idTemp, idRepoCore, "temp/ and repo-core/ must produce distinct storage IDs");
+        assertNotEquals(idTemp, idNestedTemp, "temp/ and nested temp/ must produce distinct storage IDs");
+    }
+
+    @Test
+    @DisplayName("Path normalization with explicit repository checkout root preserves repository structure")
+    void testNormalizeFilePathWithExplicitCheckoutRoot() {
+        java.nio.file.Path checkoutRoot = java.nio.file.Path.of("/tmp/astra-repo-checkout-12345");
+
+        String p1 = DocumentIdGenerator.normalizeFilePath("/tmp/astra-repo-checkout-12345/temp/src/main/java/A.java", checkoutRoot);
+        assertEquals("temp/src/main/java/A.java", p1);
+
+        String p2 = DocumentIdGenerator.normalizeFilePath("/tmp/astra-repo-checkout-12345/src/main/java/A.java", checkoutRoot);
+        assertEquals("src/main/java/A.java", p2);
+
+        String p3 = DocumentIdGenerator.normalizeFilePath("/tmp/astra-repo-checkout-12345/src/main/java/com/x/temp/A.java", checkoutRoot);
+        assertEquals("src/main/java/com/x/temp/A.java", p3);
+
+        String p4 = DocumentIdGenerator.normalizeFilePath("/tmp/astra-repo-checkout-12345/repo-core/src/main/java/A.java", checkoutRoot);
+        assertEquals("repo-core/src/main/java/A.java", p4);
+    }
+
+    @Test
+    @DisplayName("Callable ID seed and deterministic UUID remain invariant across harmless signature edits")
+    void testCallableIdentityKeyInvariantToHarmlessSignatureEdits() {
+        String repo = "repo-sig-invariance";
+        String path = "src/main/java/com/example/Service.java";
+        String chunkId = "com.example.Service::METHOD::calculate(int,String)";
+
+        String sigFull1 = "public synchronized void calculate(int a, String b) throws java.io.IOException";
+        String sigFull2 = "void calculate(int count, String filter)";
+        String identityKey = "calculate(int,String)";
+
+        String id1 = DocumentIdGenerator.generateDeterministicId(repo, path, chunkId, sigFull1, 10, 20, null, "body");
+        String id2 = DocumentIdGenerator.generateDeterministicId(repo, path, chunkId, sigFull2, 10, 20, null, "body");
+        String idKey = DocumentIdGenerator.generateDeterministicId(repo, path, chunkId, identityKey, 10, 20, null, "body");
+
+        assertEquals(id1, id2, "ID seed must be invariant to parameter names, modifiers, and throws clause");
+        assertEquals(idKey, id1, "ID seed with full declaration must match seed using identity key");
+
+        // Verify extractIdentityKeyFromSignature
+        assertEquals("calculate(int,String)", DocumentIdGenerator.extractIdentityKeyFromSignature(sigFull1));
+        assertEquals("calculate(int,String)", DocumentIdGenerator.extractIdentityKeyFromSignature(sigFull2));
+        assertEquals("calculate(int,String)", DocumentIdGenerator.extractIdentityKeyFromSignature(identityKey));
+        assertEquals("execute()", DocumentIdGenerator.extractIdentityKeyFromSignature("public void execute()"));
+        assertEquals("execute()", DocumentIdGenerator.extractIdentityKeyFromSignature("execute()"));
+        assertEquals("execute()", DocumentIdGenerator.extractIdentityKeyFromSignature("public synchronized void execute() throws Exception"));
+    }
 }
